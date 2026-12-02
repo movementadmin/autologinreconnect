@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "autologin_reconnect",
+  "version": "1.0.0+26.3",
+  "name": "AutoLogin & Reconnect",
+  "description": "Automatically reconnects after an accidental disconnect and fills in the server's password dialog.",
+  "authors": ["you"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.autologin.AutoLoginClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": ">=26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
