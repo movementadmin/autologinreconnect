@@ -25,8 +25,12 @@ public class Config {
     public boolean autoLoginEnabled = true;
     /** Server address (as in your server list, lowercase) -> password. "*" = used for any server. */
     public Map<String, String> passwords = new HashMap<>();
-    /** Text of the dialog button to press after typing the password (case-insensitive). */
-    public String loginButtonText = "Log In";
+    /**
+     * Labels of the dialog button to press after typing the password. Any of them matches.
+     * Case and spaces are ignored, so "Log In" and "Login" are the same label.
+     */
+    public java.util.List<String> loginButtonTexts =
+            new java.util.ArrayList<>(java.util.List.of("Login", "Sign In"));
     /** Press the login button after typing the password. */
     public boolean pressLoginButton = true;
 

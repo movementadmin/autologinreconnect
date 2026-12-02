@@ -43,6 +43,10 @@ public class AutoLoginClient implements ClientModInitializer {
     private Screen pendingDialog;
     private int dialogTicksLeft = 0;
     private Screen filledDialog;
+    private boolean scanLogged;
+
+    /** Logs what the mod sees on each screen. Set to false once everything works. */
+    private static final boolean DEBUG = true;
 
     @Override
     public void onInitializeClient() {
@@ -61,9 +65,13 @@ public class AutoLoginClient implements ClientModInitializer {
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
             if (screen instanceof DisconnectedScreen) {
                 scheduleReconnect();
-            } else if (isDialogScreen(screen)) {
+            } else {
+                // Watch every screen briefly; tickLogin only acts if it finds a password box
+                // together with the login button (or a class named *Dialog*).
+                if (DEBUG) LOGGER.info("Screen opened: {}", screen.getClass().getName());
                 pendingDialog = screen;
                 dialogTicksLeft = 40; // widgets may appear a tick or two late
+                scanLogged = false;
             }
         });
 
@@ -122,28 +130,51 @@ public class AutoLoginClient implements ClientModInitializer {
         }
         if (!config.autoLoginEnabled || pendingDialog == filledDialog) return;
 
-        ServerData server = mc.getCurrentServer();
-        String password = config.passwordFor(server == null ? null : server.ip);
-        if (password == null) {
-            pendingDialog = null; // no password configured for this server: never type anything
-            return;
-        }
+        // getCurrentServer() can be null on a reconnect, so fall back to the last known server.
+        ServerData server = mc.getCurrentServer() != null ? mc.getCurrentServer() : lastServer;
+        String address = server == null ? null : server.ip;
 
         List<AbstractWidget> widgets = new ArrayList<>();
         collect(pendingDialog.children(), widgets);
 
+        if (DEBUG && !scanLogged) {
+            scanLogged = true;
+            StringBuilder sb = new StringBuilder();
+            for (AbstractWidget w : widgets) {
+                sb.append("\n   ").append(w.getClass().getSimpleName())
+                        .append(" \"").append(w.getMessage().getString()).append('"');
+            }
+            LOGGER.info("Scanning {} (server={}): {} widgets{}",
+                    pendingDialog.getClass().getSimpleName(), address, widgets.size(), sb);
+        }
+
         EditBox box = null;
         Button loginButton = null;
-        String wanted = config.loginButtonText.toLowerCase(Locale.ROOT);
+        java.util.Set<String> wanted = new java.util.HashSet<>();
+        for (String label : config.loginButtonTexts) wanted.add(normalize(label));
         for (AbstractWidget w : widgets) {
             if (w instanceof EditBox eb && box == null) {
                 box = eb;
             } else if (w instanceof Button b
-                    && b.getMessage().getString().toLowerCase(Locale.ROOT).equals(wanted)) {
+                    && wanted.contains(normalize(b.getMessage().getString()))) {
                 loginButton = b;
             }
         }
         if (box == null) return; // not there yet, try again next tick
+
+        boolean looksLikeLogin = loginButton != null
+                || pendingDialog.getClass().getSimpleName().contains("Dialog");
+        if (!looksLikeLogin) {
+            pendingDialog = null; // some other screen with a text box: leave it alone
+            return;
+        }
+
+        String password = config.passwordFor(address);
+        if (password == null) {
+            LOGGER.warn("Login dialog found, but no password in config for server '{}'", address);
+            pendingDialog = null; // no password configured for this server: never type anything
+            return;
+        }
 
         box.setValue(password);
         filledDialog = pendingDialog;
@@ -154,6 +185,11 @@ public class AutoLoginClient implements ClientModInitializer {
             loginButton.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
         }
         pendingDialog = null;
+    }
+
+    /** Lowercase and drop all whitespace, so "Log In" == "login". */
+    private static String normalize(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("\\s+", "");
     }
 
     private static void collect(List<? extends GuiEventListener> listeners, List<AbstractWidget> out) {
